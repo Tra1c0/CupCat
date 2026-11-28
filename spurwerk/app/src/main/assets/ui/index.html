@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src 'self' blob:; object-src 'none'; connect-src 'self'; base-uri 'none'">
+  <title>Spurwerk</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main id="app"></main>
+  <p id="message" role="status" hidden></p>
+
+  <template id="projects">
+    <header class="masthead">
+      <div class="brand"><span class="mark" aria-hidden="true"></span> Spurwerk</div>
+    </header>
+    <section class="workspace">
+      <div class="project-header">
+        <h1>Projekte</h1>
+        <a class="button primary" href="#media"><span aria-hidden="true">＋</span> Neues Projekt</a>
+      </div>
+      <p id="empty-projects" class="empty">Hier erscheinen deine Entwürfe.</p>
+      <ul id="project-list" class="projects"></ul>
+    </section>
+  </template>
+
+  <template id="media">
+    <header class="topbar"><a class="back" href="#projects" aria-label="Zur Projektübersicht">←</a><h1>Neues Projekt</h1></header>
+    <section class="workspace">
+      <form id="create-project" class="editor-form">
+        <label for="project-name">Projektname</label>
+        <input id="project-name" name="name" maxlength="80" placeholder="Unbenanntes Projekt">
+        <label for="project-media">Videos oder Fotos auswählen</label>
+        <input id="project-media" name="media" type="file" accept="video/*,image/png,image/jpeg" multiple>
+        <p class="note">Die ausgewählten Medien werden lokal in der App gespeichert.</p>
+        <button class="primary" type="submit">Editor öffnen</button>
+      </form>
+    </section>
+  </template>
+
+  <template id="editor">
+    <header class="topbar">
+      <a class="back" href="#projects" aria-label="Zur Projektübersicht">←</a>
+      <h1 id="editor-title"></h1>
+      <button type="button" class="primary" id="open-export">Export</button>
+    </header>
+    <div class="editor-layout">
+      <section class="preview" aria-label="Vorschau">
+        <div class="preview-frame">
+          <video playsinline preload="auto" hidden></video>
+          <canvas hidden></canvas>
+          <span id="preview-empty">Füge ein Video oder Foto hinzu</span>
+          <div id="caption"></div>
+        </div>
+      </section>
+      <section class="edit-panel" aria-label="Bearbeitung">
+        <div class="transport">
+          <button type="button" id="play">Abspielen</button>
+          <output id="position">0:00.0 / 0:00.0</output>
+          <button type="button" id="undo" aria-label="Rückgängig">↶</button>
+          <button type="button" id="redo" aria-label="Wiederholen">↷</button>
+        </div>
+        <label for="scrub" class="sr-only">Abspielposition</label>
+        <input type="range" id="scrub" min="0" max="0" step="1" value="0">
+        <div class="timeline-header"><h2>Timeline</h2><label class="button" id="append-label" for="append-media">＋ Medien</label></div>
+        <input class="sr-only" type="file" id="append-media" accept="video/*,image/png,image/jpeg" multiple>
+        <div id="timeline" class="timeline" aria-label="Videospur"></div>
+        <div id="layer-lanes" hidden>
+          <div class="lane"><span>Effekt</span><div id="effect-lane"></div></div>
+          <div class="lane"><span>Overlay</span><div id="overlay-lane"></div></div>
+          <div class="lane"><span>Text</span><div id="text-lane"></div></div>
+          <div class="lane"><span>Ton</span><div id="audio-lane"></div></div>
+        </div>
+
+        <div class="tools" role="group" aria-label="Werkzeuge">
+          <button type="button" data-panel="clip-panel" aria-pressed="true">Schnitt</button>
+          <button type="button" data-panel="looks-panel" aria-pressed="false">Clip</button>
+          <button type="button" data-panel="effect-panel" aria-pressed="false">Effekte</button>
+          <button type="button" data-panel="overlay-panel" aria-pressed="false">Overlay</button>
+          <button type="button" data-panel="text-panel" aria-pressed="false">Text</button>
+          <button type="button" data-panel="audio-panel" aria-pressed="false">Ton</button>
+        </div>
+
+        <section id="clip-panel">
+          <p id="no-selection" class="note">Wähle einen Clip in der Timeline.</p>
+          <div id="clip-tools" hidden>
+            <form id="trim" class="trim">
+              <label>In (s)<input name="in" type="number" step="0.001" min="0" required></label>
+              <label>Out (s)<input name="out" type="number" step="0.001" min="0" required></label>
+              <button type="submit">Trimmen</button>
+            </form>
+            <div class="clip-actions">
+              <button type="button" data-edit="split">Teilen</button>
+              <button type="button" data-edit="mark-in">Start hier</button>
+              <button type="button" data-edit="mark-out">Ende hier</button>
+              <button type="button" data-edit="freeze">Standbild einfügen</button>
+              <button type="button" data-edit="duplicate">Duplizieren</button>
+              <button type="button" data-edit="left" aria-label="Clip nach links">←</button>
+              <button type="button" data-edit="right" aria-label="Clip nach rechts">→</button>
+              <button type="button" data-edit="mute">Ton aus</button>
+              <button type="button" data-edit="remove">Entfernen</button>
+            </div>
+          </div>
+        </section>
+
+        <section id="looks-panel" hidden>
+          <p id="looks-empty" class="note">Wähle einen Clip in der Timeline.</p>
+          <form id="clip-options" class="editor-form">
+            <label>Tempo<select name="speed"><option value="0.5">0,5×</option><option value="0.75">0,75×</option><option value="1">1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2×</option></select></label>
+            <label>Drehung<select name="rotation"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></label>
+            <label>Horizontal spiegeln<select name="mirror"><option value="no">Aus</option><option value="yes">Ein</option></select></label>
+            <label>Clip-Lautstärke (%)<input name="volume" type="number" min="0" max="100" required></label>
+            <label>Einblenden (s)<input name="fadeIn" type="number" min="0" max="2" step="0.1" required></label>
+            <label>Ausblenden (s)<input name="fadeOut" type="number" min="0" max="2" step="0.1" required></label>
+            <button type="submit">Auf Clip anwenden</button>
+          </form>
+          <div id="framing-options" hidden>
+            <form id="color-options" class="editor-form">
+              <h3>Farbkorrektur</h3>
+              <div class="fields">
+                <label>Helligkeit (%)<input name="brightness" type="number" min="50" max="150" required></label>
+                <label>Kontrast (%)<input name="contrast" type="number" min="50" max="150" required></label>
+                <label>Sättigung (%)<input name="saturation" type="number" min="0" max="200" required></label>
+              </div>
+              <button type="submit">Farbkorrektur anwenden</button>
+            </form>
+            <form id="transition-options" class="editor-form" hidden>
+              <h3>Übergang vom vorherigen Clip</h3>
+              <div class="fields">
+                <label>Übergang<select name="mode"><option value="none">Schnitt</option><option value="dissolve">Überblendung</option><option value="wipe-left">Wischen nach links</option><option value="wipe-right">Wischen nach rechts</option></select></label>
+                <label>Dauer (s)<input name="seconds" type="number" min="0.1" max="2" step="0.1" required></label>
+              </div>
+              <button type="submit">Übergang anwenden</button>
+            </form>
+            <form id="tempo-options" class="editor-form">
+              <h3>Tempoabschnitte</h3>
+              <label>Tempo ab Abspielposition<select name="rate"><option value="0.5">0,5×</option><option value="0.75">0,75×</option><option value="1">1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2×</option></select></label>
+              <button type="submit">Tempopunkt setzen</button>
+              <ul id="tempo-points" class="layers"></ul>
+            </form>
+            <form id="crop-options" class="editor-form">
+              <h3>Zuschneiden</h3>
+              <div class="fields">
+                <label>Links (%)<input name="left" type="number" min="0" max="90" required></label>
+                <label>Oben (%)<input name="top" type="number" min="0" max="90" required></label>
+                <label>Rechts (%)<input name="right" type="number" min="0" max="90" required></label>
+                <label>Unten (%)<input name="bottom" type="number" min="0" max="90" required></label>
+              </div>
+              <button type="submit">Zuschnitt anwenden</button>
+            </form>
+            <form id="frame-options" class="editor-form">
+              <h3>Position und Keyframes</h3>
+              <div class="fields">
+                <label>Zoom (%)<input name="zoom" type="number" min="25" max="300" required></label>
+                <label>Horizontal (%)<input name="x" type="number" min="-100" max="100" required></label>
+                <label>Vertikal (%)<input name="y" type="number" min="-100" max="100" required></label>
+              </div>
+              <div class="clip-actions">
+                <button type="submit" value="keyframe">Keyframe setzen</button>
+                <button type="submit" value="frame">Statisch setzen und Keyframes löschen</button>
+              </div>
+              <ul id="keyframes" class="layers"></ul>
+            </form>
+          </div>
+        </section>
+
+        <section id="effect-panel" hidden>
+          <form id="edit-effect" class="editor-form">
+            <label>Videoeffekt<select name="effect" required></select></label>
+            <div class="fields">
+              <label>Start (s)<input name="start" type="number" min="0" value="0" step="0.001" required></label>
+              <label>Dauer (s)<input name="duration" type="number" min="0.1" value="2" step="0.001" required></label>
+              <label>Stärke am Anfang (%)<input name="from" type="number" min="0" max="100" value="65" required></label>
+              <label>Stärke am Ende (%)<input name="to" type="number" min="0" max="100" value="65" required></label>
+            </div>
+            <div class="clip-actions">
+              <button type="button" id="effect-at-playhead">Start an Abspielposition</button>
+              <button type="submit" value="add">Effekt hinzufügen</button>
+              <button type="submit" value="update" id="update-effect" disabled>Auswahl speichern</button>
+            </div>
+          </form>
+          <ul id="effect-layers" class="layers"></ul>
+        </section>
+
+        <section id="overlay-panel" hidden>
+          <form id="add-overlay" class="editor-form">
+            <label>Bild oder Video an der Abspielposition<input name="file" type="file" accept="image/png,image/jpeg,video/*" required></label>
+            <button type="submit">Overlay hinzufügen</button>
+          </form>
+          <ul id="overlay-layers" class="layers"></ul>
+          <form id="overlay-options" class="editor-form" hidden>
+            <h3 id="overlay-name"></h3>
+            <div class="fields">
+              <label>Start (s)<input name="start" type="number" min="0" step="0.001" required></label>
+              <label>Dauer (s)<input name="duration" type="number" min="0.1" step="0.001" required></label>
+              <label>Größe (%)<input name="size" type="number" min="10" max="100" required></label>
+              <label>Horizontal (%)<input name="x" type="number" min="-100" max="100" required></label>
+              <label>Vertikal (%)<input name="y" type="number" min="-100" max="100" required></label>
+              <label>Deckkraft (%)<input name="opacity" type="number" min="0" max="100" required></label>
+              <label>Maske<select name="mask"><option value="none">Aus</option><option value="oval">Oval</option></select></label>
+              <label>Chroma Key<select name="key"><option value="none">Aus</option><option value="green">Grün</option><option value="blue">Blau</option></select></label>
+              <label>Toleranz (%)<input name="tolerance" type="number" min="5" max="80" required></label>
+            </div>
+            <button type="submit">Overlay aktualisieren</button>
+          </form>
+        </section>
+
+        <section id="text-panel" hidden>
+          <form id="add-text" class="editor-form">
+            <label>Text<input name="text" maxlength="200" required></label>
+            <label>Dauer ab Abspielposition (s)<input name="duration" type="number" step="0.1" min="0.1" value="3" required></label>
+            <label>Textvorlage<select name="template"><option value="">Standard</option></select></label>
+            <button type="submit">Text hinzufügen</button>
+          </form>
+          <div class="editor-form">
+            <label class="check"><input id="subtitle-karaoke" type="checkbox">Karaoke beim SRT-Import anwenden</label>
+            <label>SRT-Untertitel importieren<input id="subtitle-file" type="file" accept=".srt,application/x-subrip,text/plain"></label>
+          </div>
+          <ul id="text-layers" class="layers"></ul>
+          <form id="edit-text" class="editor-form" hidden>
+            <label>Text<textarea name="text" maxlength="200" required></textarea></label>
+            <div class="fields">
+              <label>Start (s)<input name="start" type="number" min="0" step="0.001" required></label>
+              <label>Dauer (s)<input name="duration" type="number" min="0.1" step="0.001" required></label>
+              <label>Größe (%)<input name="size" type="number" min="50" max="200" required></label>
+              <label>Textfarbe<input name="color" type="color" required></label>
+              <label>Position<select name="position"><option value="top">Oben</option><option value="middle">Mitte</option><option value="bottom">Unten</option></select></label>
+              <label>Schrift<select name="font"><option value="sans">Sans</option><option value="serif">Serif</option><option value="mono">Monospace</option><option value="display">Schmal</option></select></label>
+              <label>Schriftstärke<select name="weight"><option value="regular">Normal</option><option value="bold">Fett</option></select></label>
+              <label class="check"><input name="italic" type="checkbox">Kursiv</label>
+              <label>Konturstärke<input name="outline" type="number" min="0" max="8" required></label>
+              <label>Konturfarbe<input name="outlineColor" type="color" required></label>
+              <label>Hintergrund<select name="bubble"><option value="none">Aus</option><option value="box">Box</option><option value="pill">Abgerundet</option><option value="speech">Sprechblase</option></select></label>
+              <label>Hintergrundfarbe<input name="bubbleColor" type="color" required></label>
+              <label>Textbogen (−100 bis 100)<input name="curve" type="number" min="-100" max="100" required></label>
+              <label>Eingang<select name="enter"><option value="none">Kein Effekt</option><option value="fade">Einblenden</option><option value="rise">Von unten</option><option value="slide">Von links</option><option value="pop">Aufzoomen</option></select></label>
+              <label>Ausgang<select name="exit"><option value="none">Kein Effekt</option><option value="fade">Ausblenden</option><option value="rise">Nach unten</option><option value="slide">Nach links</option><option value="pop">Verkleinern</option></select></label>
+              <label>Wiederholung<select name="loop"><option value="none">Aus</option><option value="pulse">Pulsieren</option><option value="float">Schweben</option><option value="tilt">Pendeln</option></select></label>
+              <label>Animationsdauer (s)<input name="motion" type="number" min="0.05" max="1.5" step="0.001" required></label>
+              <label class="check"><input name="karaoke" type="checkbox">Karaoke</label>
+              <label>Wortfarbe<input name="highlight" type="color" required></label>
+            </div>
+            <label>Wortstarts in Sekunden ab Textbeginn<input name="wordStarts" placeholder="0 0.4 0.9"></label>
+            <button type="button" id="add-word-start">Nächsten Wortstart von Abspielposition übernehmen</button>
+            <p class="note">Leer lassen für gleichmäßige Wortzeiten. Textbögen brauchen eine Zeile ohne Blase oder Karaoke. Wiederholungen sind für Textclips bis 60 s verfügbar.</p>
+            <div class="clip-actions">
+              <button type="submit">Text aktualisieren</button>
+              <button type="button" id="preview-text-clip">Textclip abspielen</button>
+            </div>
+          </form>
+          <form id="text-keys" class="editor-form" hidden>
+            <h3>Text-Keyframes</h3>
+            <button type="button" id="text-key-at-playhead">Textzeit von Abspielposition übernehmen</button>
+            <div class="fields">
+              <label>Zeit ab Textbeginn (s)<input name="at" type="number" min="0" step="0.001" required></label>
+              <label>Horizontal (%)<input name="x" type="number" min="-100" max="100" required></label>
+              <label>Vertikal (%)<input name="y" type="number" min="-100" max="100" required></label>
+              <label>Skalierung (%)<input name="scale" type="number" min="25" max="250" required></label>
+              <label>Drehung (°)<input name="rotation" type="number" min="-360" max="360" required></label>
+              <label>Deckkraft (%)<input name="opacity" type="number" min="0" max="100" required></label>
+            </div>
+            <button type="submit">Text-Keyframe setzen</button>
+            <ul id="text-key-list" class="layers"></ul>
+          </form>
+        </section>
+
+        <section id="audio-panel" hidden>
+          <form id="add-audio" class="editor-form">
+            <label>Audio ab Abspielposition<input type="file" name="audio" accept="audio/*" required></label>
+            <button type="submit">Ton hinzufügen</button>
+          </form>
+          <ul id="audio-layers" class="layers"></ul>
+          <form id="edit-audio" class="editor-form" hidden>
+            <h3 id="audio-name"></h3>
+            <div class="fields">
+              <label>Start (s)<input name="start" type="number" min="0" step="0.001" required></label>
+              <label>Dauer (s)<input name="duration" type="number" min="0.1" step="0.001" required></label>
+              <label>Quellstart (s)<input name="in" type="number" min="0" step="0.001" required></label>
+              <label>Lautstärke (%)<input name="gain" type="number" min="0" max="100" required></label>
+              <label>Einblenden (s)<input name="fadeIn" type="number" min="0" max="5" step="0.1" required></label>
+              <label>Ausblenden (s)<input name="fadeOut" type="number" min="0" max="5" step="0.1" required></label>
+            </div>
+            <button type="submit">Tonspur aktualisieren</button>
+          </form>
+        </section>
+      </section>
+    </div>
+    <dialog id="export-dialog">
+      <form id="export-settings" class="editor-form">
+        <h2>Exportoptionen</h2>
+        <label>Auflösung<select name="resolution"><option value="720">720p</option><option value="1080">1080p</option><option value="2160">2160p</option></select></label>
+        <label>Bildrate<select name="fps"><option value="24">24 fps</option><option value="30">30 fps</option><option value="60">60 fps</option></select></label>
+        <label>Seitenverhältnis<select name="aspect"><option value="16:9">16:9</option><option value="9:16">9:16</option><option value="1:1">1:1</option></select></label>
+        <p id="export-summary" class="note"></p>
+        <p class="note" id="export-status" role="status"></p>
+        <button type="button" id="render-mp4" hidden>MP4 lokal speichern</button>
+        <button type="submit" class="primary">Einstellungen speichern</button>
+        <button type="button" id="close-export">Zurück zum Editor</button>
+      </form>
+    </dialog>
+  </template>
+</body>
+</html>
